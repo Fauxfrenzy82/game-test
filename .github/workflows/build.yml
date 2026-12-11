@@ -96,12 +96,14 @@ jobs:
           mkdir -p build/web
           godot --headless --path . --export-release "Web" build/web/index.html
           test -s build/web/index.html
-          find build/web -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
+          find build/web -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
           cd build && zip -qr tap-the-star-offline-pwa.zip web
           test -s tap-the-star-offline-pwa.zip
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload PWA site for Pages
         uses: actions/upload-pages-artifact@v3
