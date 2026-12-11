@@ -16,33 +16,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android-ue58:
-    name: UE 5.8 Android ARM64 ETC2
-    runs-on: [self-hosted, linux, x64, unreal-5-8]
+  android:
+    name: UE ${{ matrix.version }} Android ARM64 ETC2
+    runs-on: [self-hosted, linux, x64, unreal-builder]
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - version: "5.8"
+            minor: "58"
+          - version: "5.9"
+            minor: "59"
     env:
       PROJECT: unreal/TapTheStar/TapTheStar.uproject
-      OUTPUT: ${{ github.workspace }}/artifacts/ue58
+      ENGINE_VERSION: ${{ matrix.version }}
+      OUTPUT: ${{ github.workspace }}/artifacts/ue${{ matrix.minor }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify Unreal and Android toolchain
+      - name: Select and verify Unreal installation
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${UE_ROOT:-}" || { echo "UE_ROOT is not configured on this runner"; exit 2; }
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "RunUAT.sh missing under UE_ROOT"; exit 2; }
+          case "$ENGINE_VERSION" in
+            5.8) ENGINE_ROOT="${UE_ROOT_58:-}" ;;
+            5.9) ENGINE_ROOT="${UE_ROOT_59:-}" ;;
+            *) echo "Unsupported Unreal version: $ENGINE_VERSION"; exit 2 ;;
+          esac
+          test -n "$ENGINE_ROOT" || { echo "Set UE_ROOT_58 and UE_ROOT_59 on the runner"; exit 2; }
+          test -x "$ENGINE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "RunUAT.sh missing under $ENGINE_ROOT"; exit 2; }
           test -n "${ANDROID_HOME:-}" || test -n "${ANDROID_SDK_ROOT:-}" || { echo "Android SDK environment is missing"; exit 2; }
-          python3 - "$UE_ROOT/Engine/Build/Build.version" <<'PY'
+          python3 - "$ENGINE_ROOT/Engine/Build/Build.version" "$ENGINE_VERSION" <<'PY'
           import json, sys
           with open(sys.argv[1], encoding="utf-8") as f:
               v = json.load(f)
-          print("Engine version:", v.get("MajorVersion"), v.get("MinorVersion"), v.get("PatchVersion"))
-          if (v.get("MajorVersion"), v.get("MinorVersion")) != (5, 8):
-              raise SystemExit("This runner must contain Unreal Engine 5.8")
+          actual = f'{v.get("MajorVersion")}.{v.get("MinorVersion")}'
+          print("Engine version:", actual, "patch", v.get("PatchVersion"))
+          if actual != sys.argv[2]:
+              raise SystemExit(f"Expected Unreal {sys.argv[2]}, found {actual}")
           PY
-          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" -help >/dev/null
+          echo "UE_ROOT=$ENGINE_ROOT" >> "$GITHUB_ENV"
+          "$ENGINE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" -help >/dev/null
 
       - name: Build, cook, stage and package Android APK
         shell: bash
@@ -56,7 +73,7 @@ jobs:
             -cookflavor=ETC2 -archivedirectory="$OUTPUT" \
             -utf8output -unattended -CrashForUAT
 
-      - name: Verify APK structure and ARM64 package
+      - name: Verify APK structure and package metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -66,90 +83,19 @@ jobs:
             unzip -t "$apk"
             echo "APK: $apk"
             ls -lh "$apk"
+            if command -v apkanalyzer >/dev/null 2>&1; then
+              apkanalyzer manifest application-id "$apk"
+              apkanalyzer manifest min-sdk "$apk"
+            fi
+            if command -v apksigner >/dev/null 2>&1; then
+              apksigner verify --verbose "$apk"
+            fi
           done
-          if command -v apkanalyzer >/dev/null 2>&1; then
-            apkanalyzer manifest application-id "${APKS[0]}"
-            apkanalyzer manifest min-sdk "${APKS[0]}"
-          fi
-          if command -v apksigner >/dev/null 2>&1; then
-            apksigner verify --verbose "${APKS[0]}"
-          fi
 
-      - name: Upload UE 5.8 APK and logs
+      - name: Upload Unreal APK
         uses: actions/upload-artifact@v4
         with:
-          name: tap-the-star-unreal-5.8-${{ github.run_id }}
-          path: |
-            artifacts/ue58/**/*.apk
-            Saved/Logs/**
-          if-no-files-found: error
-          retention-days: 30
-
-  android-ue59:
-    name: UE 5.9 Android ARM64 ETC2
-    runs-on: [self-hosted, linux, x64, unreal-5-9]
-    timeout-minutes: 180
-    env:
-      PROJECT: unreal/TapTheStar/TapTheStar.uproject
-      OUTPUT: ${{ github.workspace }}/artifacts/ue59
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Verify Unreal and Android toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "${UE_ROOT:-}" || { echo "UE_ROOT is not configured on this runner"; exit 2; }
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "RunUAT.sh missing under UE_ROOT"; exit 2; }
-          test -n "${ANDROID_HOME:-}" || test -n "${ANDROID_SDK_ROOT:-}" || { echo "Android SDK environment is missing"; exit 2; }
-          python3 - "$UE_ROOT/Engine/Build/Build.version" <<'PY'
-          import json, sys
-          with open(sys.argv[1], encoding="utf-8") as f:
-              v = json.load(f)
-          print("Engine version:", v.get("MajorVersion"), v.get("MinorVersion"), v.get("PatchVersion"))
-          if (v.get("MajorVersion"), v.get("MinorVersion")) != (5, 9):
-              raise SystemExit("This runner must contain Unreal Engine 5.9")
-          PY
-          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" -help >/dev/null
-
-      - name: Build, cook, stage and package Android APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$OUTPUT"
-          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
-            -project="$GITHUB_WORKSPACE/$PROJECT" \
-            -noP4 -platform=Android -clientconfig=Development \
-            -build -cook -stage -pak -package -archive \
-            -cookflavor=ETC2 -archivedirectory="$OUTPUT" \
-            -utf8output -unattended -CrashForUAT
-
-      - name: Verify APK structure and ARM64 package
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t APKS < <(find "$OUTPUT" -type f -name '*.apk' -print)
-          test "${#APKS[@]}" -gt 0 || { echo "No APK produced"; exit 3; }
-          for apk in "${APKS[@]}"; do
-            unzip -t "$apk"
-            echo "APK: $apk"
-            ls -lh "$apk"
-          done
-          if command -v apkanalyzer >/dev/null 2>&1; then
-            apkanalyzer manifest application-id "${APKS[0]}"
-            apkanalyzer manifest min-sdk "${APKS[0]}"
-          fi
-          if command -v apksigner >/dev/null 2>&1; then
-            apksigner verify --verbose "${APKS[0]}"
-          fi
-
-      - name: Upload UE 5.9 APK and logs
-        uses: actions/upload-artifact@v4
-        with:
-          name: tap-the-star-unreal-5.9-${{ github.run_id }}
-          path: |
-            artifacts/ue59/**/*.apk
-            Saved/Logs/**
+          name: tap-the-star-unreal-${{ matrix.version }}-${{ github.run_id }}
+          path: artifacts/ue${{ matrix.minor }}/**/*.apk
           if-no-files-found: error
           retention-days: 30
