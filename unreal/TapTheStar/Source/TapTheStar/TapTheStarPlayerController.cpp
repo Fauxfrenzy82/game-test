@@ -2,6 +2,14 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "InputCoreTypes.h"
+#include "Misc/ConfigCacheIni.h"
+
+namespace
+{
+    constexpr float RoundLength = 30.0f;
+    constexpr float TargetRadius = 38.0f;
+    constexpr float HitTolerance = TargetRadius + 16.0f;
+}
 
 ATapTheStarPlayerController::ATapTheStarPlayerController()
 {
@@ -9,6 +17,13 @@ ATapTheStarPlayerController::ATapTheStarPlayerController()
     bEnableTouchEvents = true;
     bEnableClickEvents = true;
     bShowMouseCursor = false;
+}
+
+void ATapTheStarPlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+    GConfig->GetInt(TEXT("TapTheStar"), TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+    MoveStar();
 }
 
 void ATapTheStarPlayerController::SetupInputComponent()
@@ -31,7 +46,7 @@ void ATapTheStarPlayerController::Tick(float DeltaSeconds)
         TimeRemaining = FMath::Max(0.0f, TimeRemaining - DeltaSeconds);
         if (TimeRemaining <= 0.0f)
         {
-            bRoundOver = true;
+            FinishRound();
         }
     }
 }
@@ -55,10 +70,7 @@ void ATapTheStarPlayerController::ProcessTap(const FVector2D& ScreenPosition)
 {
     if (bRoundOver)
     {
-        Score = 0;
-        TimeRemaining = 30.0f;
-        bRoundOver = false;
-        MoveStar();
+        StartRound();
         return;
     }
 
@@ -71,7 +83,7 @@ void ATapTheStarPlayerController::ProcessTap(const FVector2D& ScreenPosition)
     }
 
     const FVector2D TargetPixels(StarPosition.X * ViewportX, StarPosition.Y * ViewportY);
-    if (FVector2D::Distance(ScreenPosition, TargetPixels) <= 90.0f)
+    if (FVector2D::Distance(ScreenPosition, TargetPixels) <= HitTolerance)
     {
         ++Score;
         MoveStar();
@@ -80,6 +92,36 @@ void ATapTheStarPlayerController::ProcessTap(const FVector2D& ScreenPosition)
 
 void ATapTheStarPlayerController::MoveStar()
 {
-    StarPosition.X = FMath::FRandRange(0.15f, 0.85f);
-    StarPosition.Y = FMath::FRandRange(0.20f, 0.80f);
+    int32 ViewportX = 0;
+    int32 ViewportY = 0;
+    GetViewportSize(ViewportX, ViewportY);
+
+    if (ViewportX <= 132 || ViewportY <= 495)
+    {
+        StarPosition = FVector2D(0.5f, 0.55f);
+        return;
+    }
+
+    const float X = FMath::FRandRange(66.0f, static_cast<float>(ViewportX) - 66.0f);
+    const float Y = FMath::FRandRange(330.0f, static_cast<float>(ViewportY) - 165.0f);
+    StarPosition = FVector2D(X / ViewportX, Y / ViewportY);
+}
+
+void ATapTheStarPlayerController::FinishRound()
+{
+    bRoundOver = true;
+    if (Score > BestScore)
+    {
+        BestScore = Score;
+        GConfig->SetInt(TEXT("TapTheStar"), TEXT("BestScore"), BestScore, GGameUserSettingsIni);
+        GConfig->Flush(false, GGameUserSettingsIni);
+    }
+}
+
+void ATapTheStarPlayerController::StartRound()
+{
+    Score = 0;
+    TimeRemaining = RoundLength;
+    bRoundOver = false;
+    MoveStar();
 }
