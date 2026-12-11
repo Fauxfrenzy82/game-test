@@ -15,12 +15,12 @@ This folder contains a small native C++ Unreal project used only to verify Andro
 
 Workflow: `.github/workflows/unreal-export.yml`
 
-It runs two independent jobs against self-hosted Linux x64 runners:
+It runs two sequential matrix builds on one self-hosted Linux x64 runner labelled `unreal-builder`. This avoids paying for two build machines. Install both engine distributions on that machine and set runner environment variables:
 
-- `unreal-5-8`, with `UE_ROOT` pointing to an installed UE 5.8 distribution.
-- `unreal-5-9`, with `UE_ROOT` pointing to an installed UE 5.9 distribution.
+- `UE_ROOT_58`: installed UE 5.8 root.
+- `UE_ROOT_59`: installed UE 5.9 root.
 
-Each runner must have the matching Android SDK/NDK/JDK toolchain installed and `ANDROID_HOME` or `ANDROID_SDK_ROOT` configured. Use Epic Turnkey to install the toolchain for the exact engine version, or install the documented matching toolchain in advance. The runner should have at least 32 GB RAM; Unreal's Linux guidance recommends a discrete GPU with 8 GB VRAM for general engine development.
+Each runner must have the matching Android SDK/NDK/JDK toolchain installed and `ANDROID_HOME` or `ANDROID_SDK_ROOT` configured. Use Epic Turnkey to install the toolchain for the exact engine version, or install the documented matching toolchain in advance. The runner should have at least 32 GB RAM and roughly 200 GB free disk for both engine installations, Android toolchains, caches and packaged output. Epic's Linux development guidance recommends a discrete GPU with 8 GB VRAM for general engine development; headless packaging should be validated on the chosen runner rather than assuming GPU availability is irrelevant.
 
 The workflow validates the engine version before calling Unreal Automation Tool (RunUAT) to build, cook, stage, package and archive an Android APK. It then checks APK ZIP integrity and runs Android package/signature inspection tools when available.
 
