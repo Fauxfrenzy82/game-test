@@ -32,7 +32,7 @@ GitHub Actions run [48749960840](https://github.com/Fauxfrenzy82/game-test/actio
 
 This proves export and artifact creation, not installation or frame-rate behaviour on the user's physical Samsung phone.
 
-A later feature-branch run, [48800532374](https://github.com/Fauxfrenzy82/game-test/actions/runs/48800532374), also passed import, Android export and web export, but failed while uploading the APK because the branch name `eclipse/production-blueprint` was inserted into an artifact name. GitHub artifact names reject `/`. This is a workflow naming defect, not a Godot export failure.
+A later feature-branch run, [48800532374](https://github.com/Fauxfrenzy82/game-test/actions/runs/48800532374), also passed import, Android export and web export, but failed while uploading the APK because the branch name `eclipse/production-blueprint` was inserted into an artifact name. GitHub artifact names reject `/`. This is a workflow naming defect, not a Godot export failure. I corrected the feature-branch workflow to use the unique GitHub run ID in artifact names (commit `b0d2ef5505b42b3cdef1500ce12a8c8a88366a84`). The verification rerun is [48804497719](https://github.com/Fauxfrenzy82/game-test/actions/runs/48804497719); it was still running when this report was updated.
 
 ## Engine-specific findings
 
