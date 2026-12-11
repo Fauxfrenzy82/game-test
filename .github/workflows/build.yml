@@ -6,17 +6,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: godot-build-pages
+  group: godot-build
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Export Android APK and offline PWA
+    name: Export Android APK and publish web build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -91,24 +89,32 @@ jobs:
           test -s build/android/TapTheStar.apk
           file build/android/TapTheStar.apk
 
-      - name: Export offline-capable Godot PWA
+      - name: Export offline-capable Godot web app
         run: |
           mkdir -p build/web
           godot --headless --path . --export-release "Web" build/web/index.html
           test -s build/web/index.html
-          find build/web -maxdepth 1 -type f -printf '%f %s bytes\n' | sort
+          test -s build/web/index.wasm
+          test -s build/web/index.service.worker.js
           cd build && zip -qr tap-the-star-offline-pwa.zip web
           test -s tap-the-star-offline-pwa.zip
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload PWA site for Pages
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/web
+      - name: Publish exported web files to Vercel source directory
+        run: |
+          rm -rf pwa-site
+          mkdir -p pwa-site
+          cp -a build/web/. pwa-site/
+          test -s pwa-site/index.html
+          test -s pwa-site/index.wasm
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f pwa-site
+          if git diff --cached --quiet; then
+            echo "No web export changes to publish."
+          else
+            git commit -m "Publish latest Tap the Star web export"
+            git push origin HEAD:main
+          fi
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
@@ -125,15 +131,3 @@ jobs:
           path: build/tap-the-star-offline-pwa.zip
           if-no-files-found: error
           retention-days: 30
-
-  deploy:
-    name: Publish installable PWA
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
