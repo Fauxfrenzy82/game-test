@@ -122,7 +122,7 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: game-android-apk-${{ github.ref_name }}
+          name: game-android-apk-${{ github.run_id }}
           path: build/android/TapTheStar.apk
           if-no-files-found: error
           retention-days: 30
@@ -130,7 +130,7 @@ jobs:
       - name: Upload offline PWA package
         uses: actions/upload-artifact@v4
         with:
-          name: game-offline-pwa-${{ github.ref_name }}
+          name: game-offline-pwa-${{ github.run_id }}
           path: build/tap-the-star-offline-pwa.zip
           if-no-files-found: error
           retention-days: 30
